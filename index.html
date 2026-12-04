@@ -197,7 +197,7 @@ document.getElementById('dl').onclick=()=>{
 function buttons(){
  const mk=(host,list,get,set)=>list.forEach(([l,v])=>{const b=document.createElement('button');b.textContent=l;b.dataset.v=v;
   b.onclick=()=>{set(v);sync();draw()};host.appendChild(b)});
- mk(document.getElementById('ranges'),RANGES,()=>S.range,v=>{S.range=v});
+ mk(document.getElementById('ranges'),RANGES.map(r=>[r[0],r[0]]),()=>S.range,v=>{S.range=v});
  mk(document.getElementById('aggs'),AGG,()=>S.agg,v=>{S.agg=v});
  document.getElementById('apply').onclick=()=>{const f=document.getElementById('from').value,t=document.getElementById('to').value;
   if(!f||!t||f>t){alert('시작일과 종료일을 확인하세요.');return}S.range='직접';S.from=f;S.to=t;sync();draw()};
