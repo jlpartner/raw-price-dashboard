@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>원료 시세 대시보드</title>
+<style>
+:root{--bg:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--accent:#257de0;
+--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--up:#006c10;--down:#dc3c3d}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--accent:#338ced;
+--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--up:#53c556;--down:#eb6263}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:20px;margin:0 0 2px}.sub{color:var(--ink2);font-size:12px;margin-bottom:16px}
+.bar{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;background:var(--surface);border:1px solid var(--grid);border-radius:10px;padding:10px 12px;margin-bottom:14px}
+.grp{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.grp .lbl{color:var(--ink2);font-size:12px;margin-right:4px}
+button,input[type=date]{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--axis);border-radius:6px;padding:5px 10px;cursor:pointer}
+button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-bottom:14px}
+.card{background:var(--surface);border:1px solid var(--grid);border-radius:10px;padding:14px}
+.kpi .name{display:flex;align-items:center;gap:8px;color:var(--ink2);font-size:12px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.kpi .val{font-size:26px;font-weight:650;margin:4px 0 0;font-variant-numeric:tabular-nums}
+.kpi .unit{font-size:12px;color:var(--ink2);font-weight:400;margin-left:4px}
+.kpi .asof{font-size:11px;color:var(--ink2)}
+.chg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px;font-size:12px}
+.chg div span{display:block;color:var(--ink2);font-size:11px}
+.up{color:var(--up)}.down{color:var(--down)}
+.rng{display:flex;justify-content:space-between;font-size:11px;color:var(--ink2);margin-top:8px;border-top:1px solid var(--grid);padding-top:6px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px;margin-bottom:12px}
+.card h2{font-size:14px;margin:0 0 2px}.card .note{font-size:11px;color:var(--ink2);margin-bottom:6px}
+.ch{position:relative;height:230px}.ch.tall{height:320px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;margin:4px 0 6px}.legend span{display:inline-flex;align-items:center;gap:6px}
+table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+th,td{padding:5px 8px;border-bottom:1px solid var(--grid);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+th{position:sticky;top:0;background:var(--surface);color:var(--ink2)}
+.tw{max-height:360px;overflow:auto}
+.foot{color:var(--ink2);font-size:11px;margin-top:14px}
+@media (max-width:520px){.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>원료 시세 대시보드</h1>
+  <div class="sub" id="meta">불러오는 중…</div>
+
+  <div class="bar" role="group" aria-label="조회 조건">
+    <div class="grp" id="ranges"><span class="lbl">기간</span></div>
+    <div class="grp" id="custom"><span class="lbl">직접 선택</span>
+      <input type="date" id="from" aria-label="시작일"> ~ <input type="date" id="to" aria-label="종료일">
+      <button id="apply">적용</button></div>
+    <div class="grp" id="aggs"><span class="lbl">집계</span></div>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="grid2" id="charts"></div>
+
+  <div class="card" style="margin-bottom:12px">
+    <h2>지수 비교 (선택 기간 첫 값 = 100)</h2>
+    <div class="note">단위가 다른 원료를 한 축에서 비교하기 위한 지수입니다. 가격 수준이 아니라 변동 폭을 보세요.</div>
+    <div class="legend" id="legend"></div>
+    <div class="ch tall"><canvas id="idx" role="img" aria-label="원료별 지수 추이"></canvas></div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+      <h2>데이터 표 <span class="note" id="tinfo"></span></h2>
+      <button id="dl">CSV 다운로드</button>
+    </div>
+    <div class="tw"><table id="tbl"></table></div>
+  </div>
+  <div class="foot">표준단가: 한우 경락가 원/kg(지육) · 일반쌀 소매 20kg÷20 · 유기농쌀 소매 4kg÷4(주 1회 집계) · WTI USD/배럴÷158.987×USD/KRW(원/L). 휴일·휴장일은 값이 없습니다.</div>
+</div>
+<script type="text/plain" id="seed"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+const ITEMS=[
+ {id:'hanwoo',name:'한우 경락가',unit:'원/kg',c:'--s1',dec:0},
+ {id:'rice',name:'일반쌀',unit:'원/kg',c:'--s2',dec:0},
+ {id:'organic',name:'유기농쌀',unit:'원/kg',c:'--s3',dec:0},
+ {id:'wti',name:'WTI 유가',unit:'원/L',c:'--s4',dec:1}];
+const RANGES=[['1주',7],['1개월',30],['3개월',91],['6개월',183],['1년',366],['전체',0]];
+const AGG=[['일','d'],['주','w'],['월','m']];
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fmt=(v,d=0)=>v==null?'-':v.toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const S={range:'1년',agg:'d',from:null,to:null,data:{}, dates:[]};
+let charts=[];
+
+function parseCSV(t){const L=t.trim().split(/\r?\n/);const h=L[0].split(',');
+ return L.slice(1).map(l=>{const c=l.split(',');const o={};h.forEach((k,i)=>o[k]=c[i]);return o});}
+async function load(){
+ let text='';
+ try{const r=await fetch('data/prices.csv?'+Date.now());if(!r.ok)throw 0;text=await r.text();}catch(e){}
+ if(!text||text.length<50)text=document.getElementById('seed').textContent;
+ const rows=parseCSV(text);
+ ITEMS.forEach(i=>S.data[i.id]=[]);
+ rows.forEach(r=>{if(S.data[r.item_id]&&r.std_price)S.data[r.item_id].push({d:r.date,v:+r.std_price,raw:+r.raw_price,fx:r.fx?+r.fx:null})});
+ ITEMS.forEach(i=>S.data[i.id].sort((a,b)=>a.d<b.d?-1:1));
+ S.dates=[...new Set(rows.map(r=>r.date))].sort();
+}
+const toDate=s=>new Date(s+'T00:00:00');
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function bounds(){
+ const last=S.dates[S.dates.length-1],first=S.dates[0];
+ if(S.range==='직접'){return [S.from||first,S.to||last]}
+ const days=RANGES.find(r=>r[0]===S.range)[1];
+ if(!days)return [first,last];
+ const d=toDate(last);d.setDate(d.getDate()-days+1);const f=iso(d);
+ return [f<first?first:f,last];
+}
+function bucket(d,agg){if(agg==='d')return d;const t=toDate(d);
+ if(agg==='m')return d.slice(0,7);
+ const day=(t.getDay()+6)%7;t.setDate(t.getDate()-day);return iso(t);}
+function series(id,[f,t],agg){
+ const pts=S.data[id].filter(p=>p.d>=f&&p.d<=t);
+ if(agg==='d')return pts.map(p=>({x:p.d,y:p.v}));
+ const m=new Map();pts.forEach(p=>{const k=bucket(p.d,agg);const a=m.get(k)||[0,0];a[0]+=p.v;a[1]++;m.set(k,a)});
+ return [...m].map(([k,a])=>({x:agg==='m'?k+'-01':k,y:a[0]/a[1]}));
+}
+function atOrBefore(id,date){const a=S.data[id];let r=null;for(const p of a){if(p.d<=date)r=p;else break}return r}
+function chg(cur,prev){if(!prev)return '<span>-</span>';const p=(cur-prev)/prev*100;const c=p>0?'up':p<0?'down':'';
+ return `<b class="${c}">${p>0?'▲':p<0?'▼':''} ${Math.abs(p).toFixed(1)}%</b>`}
+function ago(date,days){const d=toDate(date);d.setDate(d.getDate()-days);return iso(d)}
+
+function kpis(b){
+ const el=document.getElementById('kpis');el.innerHTML='';
+ ITEMS.forEach(it=>{
+  const arr=S.data[it.id];if(!arr.length)return;const cur=arr[arr.length-1];
+  const inr=arr.filter(p=>p.d>=b[0]&&p.d<=b[1]).map(p=>p.v);
+  const mn=Math.min(...inr),mx=Math.max(...inr),av=inr.reduce((a,c)=>a+c,0)/inr.length;
+  const dprev=arr.length>1?arr[arr.length-2]:null;
+  const w=atOrBefore(it.id,ago(cur.d,7)),m=atOrBefore(it.id,ago(cur.d,30));
+  const sub=it.id==='wti'&&cur.fx?` · $${fmt(cur.raw,2)}/bbl × ${fmt(cur.fx,1)}원`:'';
+  const d=document.createElement('div');d.className='card kpi';
+  d.innerHTML=`<div class="name"><span class="dot" style="background:${css(it.c)}"></span>${it.name}</div>
+  <div class="val">${fmt(cur.v,it.dec)}<span class="unit">${it.unit}</span></div>
+  <div class="asof">${cur.d} 기준${sub}</div>
+  <div class="chg"><div><span>직전 값</span>${chg(cur.v,dprev&&dprev.v)}</div><div><span>1주 전</span>${chg(cur.v,w&&w.v)}</div><div><span>1개월 전</span>${chg(cur.v,m&&m.v)}</div></div>
+  <div class="rng"><span>최저 ${fmt(mn,it.dec)}</span><span>평균 ${fmt(av,it.dec)}</span><span>최고 ${fmt(mx,it.dec)}</span></div>`;
+  el.appendChild(d);});
+}
+
+const cross={id:'cross',afterDatasetsDraw(c){const a=c.tooltip&&c.tooltip._active;if(!a||!a.length)return;
+ const x=a[0].element.x,{top,bottom}=c.chartArea,g=c.ctx;g.save();g.strokeStyle=css('--axis');g.lineWidth=1;g.beginPath();g.moveTo(x,top);g.lineTo(x,bottom);g.stroke();g.restore();}};
+function baseOpts(unit,dec){return{responsive:true,maintainAspectRatio:false,animation:false,
+ interaction:{mode:'index',intersect:false},
+ plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${fmt(c.parsed.y,dec)}${unit}`}}},
+ scales:{x:{type:'category',grid:{display:false},border:{color:css('--axis')},ticks:{color:css('--ink2'),maxTicksLimit:7,autoSkip:true,maxRotation:0}},
+  y:{grid:{color:css('--grid')},border:{display:false},ticks:{color:css('--ink2'),callback:v=>fmt(v,dec)}}}}}
+function line(color,data,label){return{label,data,borderColor:color,backgroundColor:color,borderWidth:2,pointRadius:data.length>60?0:3,pointHoverRadius:5,pointHoverBackgroundColor:color,pointHoverBorderColor:css('--surface'),pointHoverBorderWidth:2,tension:0,spanGaps:true}}
+
+function draw(){
+ charts.forEach(c=>c.destroy());charts=[];
+ const b=bounds();kpis(b);
+ const host=document.getElementById('charts');host.innerHTML='';
+ ITEMS.forEach(it=>{
+  const s=series(it.id,b,S.agg);
+  const card=document.createElement('div');card.className='card';
+  const aggLbl={d:'일별',w:'주간 평균',m:'월간 평균'}[S.agg];
+  card.innerHTML=`<h2>${it.name} <span class="note">${aggLbl} · ${it.unit}</span></h2><div class="ch"><canvas role="img" aria-label="${it.name} 추이"></canvas></div>`;
+  host.appendChild(card);
+  const o=baseOpts(' '+it.unit,it.dec);
+  charts.push(new Chart(card.querySelector('canvas'),{type:'line',plugins:[cross],data:{labels:s.map(p=>p.x),datasets:[line(css(it.c),s.map(p=>p.y),it.name)]},options:o}));
+ });
+ // index chart on union of buckets
+ const ser=ITEMS.map(it=>({it,s:series(it.id,b,S.agg)}));
+ const labels=[...new Set(ser.flatMap(o=>o.s.map(p=>p.x)))].sort();
+ const ds=ser.map(({it,s})=>{const base=s.length?s[0].y:1;const m=new Map(s.map(p=>[p.x,p.y/base*100]));
+  return line(css(it.c),labels.map(l=>m.has(l)?m.get(l):null),it.name)});
+ const o=baseOpts('',1);o.plugins.tooltip.callbacks.label=c=>`${c.dataset.label}: ${fmt(c.parsed.y,1)}`;
+ charts.push(new Chart(document.getElementById('idx'),{type:'line',plugins:[cross],data:{labels,datasets:ds},options:o}));
+ document.getElementById('legend').innerHTML=ITEMS.map(i=>`<span><span class="dot" style="background:${css(i.c)}"></span>${i.name}</span>`).join('');
+ table(b);
+ document.getElementById('meta').textContent=`조회 기간 ${b[0]} ~ ${b[1]} · 최신 데이터 ${S.dates[S.dates.length-1]} · 매일 오전 10시 자동 갱신`;
+}
+
+function tableRows(b){
+ const ser=ITEMS.map(it=>({it,m:new Map(series(it.id,b,S.agg).map(p=>[p.x,p.y]))}));
+ const labels=[...new Set(ser.flatMap(o=>[...o.m.keys()]))].sort().reverse();
+ return {labels,ser};
+}
+function table(b){
+ const {labels,ser}=tableRows(b);
+ document.getElementById('tinfo').textContent=`(${labels.length}행 · 표준단가)`;
+ document.getElementById('tbl').innerHTML='<thead><tr><th>'+({d:'날짜',w:'주 시작일',m:'월'}[S.agg])+'</th>'+ITEMS.map(i=>`<th>${i.name} (${i.unit})</th>`).join('')+'</tr></thead><tbody>'+
+  labels.map(l=>`<tr><td>${S.agg==='m'?l.slice(0,7):l}</td>`+ser.map(o=>`<td>${o.m.has(l)?fmt(o.m.get(l),o.it.dec):''}</td>`).join('')+'</tr>').join('')+'</tbody>';
+}
+document.getElementById('dl').onclick=()=>{
+ const b=bounds();const {labels,ser}=tableRows(b);
+ const csv=['기간,'+ITEMS.map(i=>`${i.name}(${i.unit})`).join(',')].concat(labels.slice().reverse().map(l=>l+','+ser.map(o=>o.m.has(l)?o.m.get(l).toFixed(2):'').join(','))).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download=`원료시세_${b[0]}_${b[1]}_${S.agg}.csv`;a.click();
+};
+
+function buttons(){
+ const mk=(host,list,get,set)=>list.forEach(([l,v])=>{const b=document.createElement('button');b.textContent=l;b.dataset.v=v;
+  b.onclick=()=>{set(v);sync();draw()};host.appendChild(b)});
+ mk(document.getElementById('ranges'),RANGES,()=>S.range,v=>{S.range=v});
+ mk(document.getElementById('aggs'),AGG,()=>S.agg,v=>{S.agg=v});
+ document.getElementById('apply').onclick=()=>{const f=document.getElementById('from').value,t=document.getElementById('to').value;
+  if(!f||!t||f>t){alert('시작일과 종료일을 확인하세요.');return}S.range='직접';S.from=f;S.to=t;sync();draw()};
+ const first=S.dates[0],last=S.dates[S.dates.length-1];
+ ['from','to'].forEach(id=>{const e=document.getElementById(id);e.min=first;e.max=last});
+ document.getElementById('from').value=first;document.getElementById('to').value=last;
+}
+function sync(){
+ document.querySelectorAll('#ranges button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.range));
+ document.querySelectorAll('#aggs button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.agg));
+ document.getElementById('custom').querySelector('#apply').classList.toggle('on',S.range==='직접');
+}
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>draw());
+load().then(()=>{buttons();sync();draw()}).catch(e=>{document.getElementById('meta').textContent='데이터를 불러오지 못했습니다: '+e});
+</script>
+</body>
+</html>
